@@ -21,6 +21,10 @@ body{background:#0b0d12;color:#f2f2f5;font-family:-apple-system,system-ui,sans-s
 #titre{font-size:32px;margin-bottom:6px}
 button{background:#252b38;color:inherit;border:0;border-radius:40px;font-size:22px;padding:16px 26px;margin:6px;cursor:pointer}
 input{width:100%;max-width:420px;font-size:18px;padding:12px;border-radius:12px;border:1px solid #333a49;background:#0b0d12;color:inherit}
+select{font-size:20px;padding:12px;border-radius:12px;background:#252b38;color:inherit;border:0;max-width:100%}
+#volume{width:min(420px,100%)}
+.rangee{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}
+#liste{display:flex;flex-wrap:wrap;gap:4px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -43,6 +47,12 @@ input{width:100%;max-width:420px;font-size:18px;padding:12px;border-radius:12px;
     <p><button id="prec" aria-label="Précédent">⏮︎</button><button id="lecture" aria-label="Lecture ou pause">⏯︎</button><button id="suiv" aria-label="Suivant">⏭︎</button></p>
   </div>
 </div>
+<div id="extras" class="carte" hidden>
+  <div class="rangee"><select id="appareils" aria-label="Enceinte"></select><button id="actualiser">Actualiser</button></div>
+  <div class="rangee"><span>🔊</span><input id="volume" type="range" min="0" max="100" aria-label="Volume"><span id="noteVolume" class="doux"></span></div>
+  <div class="rangee"><button id="mesListes">Mes playlists</button><button id="mesTitres">Mes titres préférés</button></div>
+  <div id="liste"></div>
+</div>
 <div id="message" class="doux"></div>
 
 <script>
@@ -60,7 +70,7 @@ function horloge() {
 
 function ciel(c) {
   if (c === 0) return '☀️ Dégagé';
-  if (c <= 3) return '⛅ Nuageux';
+  if (c <= 3) return '�� Nuageux';
   if (c <= 48) return '🌫️ Brouillard';
   if (c <= 67) return '🌧️ Pluie';
   if (c <= 77) return '❄️ Neige';
@@ -88,7 +98,7 @@ async function connexion() {
   const defi = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)));
   location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
     client_id:id, response_type:'code', redirect_uri:redirect,
-    scope:'user-read-playback-state user-modify-playback-state',
+    scope:'user-read-playback-state user-modify-playback-state playlist-read-private user-top-read',
     code_challenge_method:'S256', code_challenge:defi
   });
 }
@@ -105,11 +115,15 @@ async function jeton(params) {
   ecrire('access', j.access_token);
   ecrire('expire', Date.now() + (j.expires_in - 60) * 1000);
   if (j.refresh_token) ecrire('refresh', j.refresh_token);
+  if (params.grant_type === 'authorization_code') ecrire('droits', '2');
 }
 
 async function api(chemin, methode = 'GET') {
   if (Date.now() > Number(lire('expire'))) await jeton({grant_type:'refresh_token', refresh_token:lire('refresh')});
-  return fetch('https://api.spotify.com/v1/me/player' + chemin, {method:methode, headers:{Authorization:'Bearer ' + lire('access')}});
+  const corps = arguments[2];
+  const url = chemin.startsWith('/me/') ? chemin : '/me/player' + chemin;
+  return fetch('https://api.spotify.com/v1' + url, {method:methode, body:corps && JSON.stringify(corps),
+    headers:{Authorization:'Bearer ' + lire('access'), ...(corps && {'Content-Type':'application/json'})}});
 }
 
 let joue = false;
@@ -145,10 +159,63 @@ async function commande(chemin, methode) {
 
 function afficher() {
   const ok = !!lire('refresh');
-  $('config').hidden = ok; $('musique').hidden = !ok;
+  $('config').hidden = ok; $('musique').hidden = !ok; $('extras').hidden = !ok;
+}
+
+async function appareils() {
+  if (!lire('refresh')) return;
+  try {
+    const r = await api('/devices');
+    if (!r.ok) throw new Error(r.status);
+    const liste = (await r.json()).devices;
+    const menu = $('appareils');
+    menu.replaceChildren(new Option(liste.length ? 'Choisir une enceinte' : 'Aucun appareil trouvé', ''));
+    liste.forEach(a => menu.add(new Option(a.name, a.id, false, a.is_active)));
+    const actif = liste.find(a => a.is_active);
+    const reglable = !!actif && actif.supports_volume !== false;
+    $('volume').disabled = !reglable;
+    if (reglable) $('volume').value = actif.volume_percent;
+    $('noteVolume').textContent = actif && !reglable ? 'Utilise les boutons de volume' : '';
+  } catch (e) { $('message').textContent = 'Appareils : ' + e.message; }
+}
+
+async function lancer(corps) {
+  const id = $('appareils').value;
+  try {
+    const r = await api('/play' + (id ? '?device_id=' + encodeURIComponent(id) : ''), 'PUT', corps);
+    $('message').textContent = r.ok ? '' : 'Lecture refusée. Choisis une enceinte ou ouvre Spotify.';
+    setTimeout(morceau, 800);
+  } catch (e) { $('message').textContent = 'Spotify : ' + e.message; }
+}
+
+async function montrer(chemin, versCorps) {
+  try {
+    const r = await api(chemin);
+    if (!r.ok) throw new Error(r.status);
+    const boutons = (await r.json()).items.filter(Boolean).map(x => {
+      const b = document.createElement('button');
+      b.textContent = x.name;
+      b.onclick = () => lancer(versCorps(x));
+      return b;
+    });
+    $('liste').replaceChildren(...boutons);
+  } catch (e) { $('message').textContent = 'Liste indisponible : ' + e.message; }
 }
 
 async function demarrer() {
+  if (lire('droits') !== '2') { effacer('refresh'); effacer('access'); }
+  $('actualiser').onclick = appareils;
+  $('appareils').onchange = async e => {
+    if (!e.target.value) return;
+    try {
+      const r = await api('/me/player', 'PUT', {device_ids:[e.target.value]});
+      $('message').textContent = r.ok ? '' : "Impossible de changer d'enceinte.";
+      setTimeout(appareils, 1000);
+    } catch (err) { $('message').textContent = 'Spotify : ' + err.message; }
+  };
+  $('volume').onchange = e => commande('/volume?volume_percent=' + e.target.value, 'PUT');
+  $('mesListes').onclick = () => montrer('/me/playlists?limit=30', p => ({context_uri:p.uri}));
+  $('mesTitres').onclick = () => montrer('/me/top/tracks?limit=20', t => ({uris:[t.uri]}));
   horloge(); setInterval(horloge, 1000);
   meteo(); setInterval(meteo, 15 * 60 * 1000);
   $('cid').value = lire('cid') || '';
@@ -163,7 +230,7 @@ async function demarrer() {
     catch (e) { $('message').textContent = 'Connexion échouée : ' + e.message; }
     history.replaceState(null, '', redirect);
   }
-  afficher(); morceau(); setInterval(morceau, 5000);
+  afficher(); morceau(); appareils(); setInterval(morceau, 5000);
 }
 demarrer();
 </script>
