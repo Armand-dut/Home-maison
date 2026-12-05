@@ -9,26 +9,37 @@
 <title>Ma chambre</title>
 <style>
 *{box-sizing:border-box;margin:0}
-body{background:#0b0d12;color:#f2f2f5;font-family:-apple-system,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;gap:20px;padding:28px}
-.haut{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:20px}
-#heure{font-size:clamp(70px,15vw,170px);font-weight:200;font-variant-numeric:tabular-nums;line-height:1}
-#date,.doux{color:#9aa0ad;font-size:20px}
+body{background:#000;color:#fff;font-family:-apple-system,BlinkMacSystemFont,system-ui,sans-serif;-webkit-font-smoothing:antialiased;min-height:100vh;padding:24px;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));align-content:start}
+#fond{position:fixed;inset:-80px;z-index:-1;background:linear-gradient(140deg,#1c2a5e,#3a1c52 55%,#101014) center/cover;filter:blur(60px) brightness(.55)}
+.haut{grid-column:1/-1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px}
+#heure{font-size:clamp(72px,13vw,150px);font-weight:600;letter-spacing:-.03em;font-variant-numeric:tabular-nums;line-height:1}
+#date{font-size:24px;color:#ffffffb3}
 #date::first-letter{text-transform:uppercase}
-.carte{background:#161a23;border-radius:24px;padding:24px}
+.carte{background:#ffffff1a;border-radius:28px;padding:22px;-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px)}
+.doux{color:#ffffff99;font-size:17px}
+h2{font-size:22px;margin-bottom:12px}
 #temp{font-size:64px;font-weight:300}
-#musique{flex:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:28px;text-align:center}
-#pochette{width:min(280px,60vw);aspect-ratio:1;border-radius:16px;object-fit:cover}
-#titre{font-size:32px;margin-bottom:6px}
-button{background:#252b38;color:inherit;border:0;border-radius:40px;font-size:22px;padding:16px 26px;margin:6px;cursor:pointer}
-input{width:100%;max-width:420px;font-size:18px;padding:12px;border-radius:12px;border:1px solid #333a49;background:#0b0d12;color:inherit}
-select{font-size:20px;padding:12px;border-radius:12px;background:#252b38;color:inherit;border:0;max-width:100%}
-#volume{width:min(420px,100%)}
-.rangee{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px}
-#liste{display:flex;flex-wrap:wrap;gap:4px}
+#musique{text-align:center}
+#pochette{width:min(250px,60vw);aspect-ratio:1;border-radius:18px;object-fit:cover;box-shadow:0 20px 50px #0008;margin-bottom:16px}
+#titre{font-size:26px;font-weight:600;margin-bottom:4px}
+button,select{font:inherit;font-size:18px;color:inherit;background:#ffffff1f;border:0;border-radius:14px;padding:13px 18px;cursor:pointer}
+button:active{transform:scale(.96)}
+button:focus-visible{outline:3px solid #0a84ff}
+.controles button{background:none;font-size:38px;min-width:76px}
+select{max-width:100%;-webkit-appearance:none;appearance:none}
+input{width:100%;font:inherit;padding:13px;border-radius:14px;border:0;background:#0006;color:inherit}
+input[type=range]{padding:0;background:none;accent-color:#fff;flex:1;min-width:140px}
+.rangee{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px}
+#liste,#cours{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto}
+#liste button{display:flex;align-items:center;gap:14px;text-align:left;padding:8px}
+#liste img{width:52px;height:52px;border-radius:8px;object-fit:cover}
+.cours{border-left:4px solid #ff453a;padding:2px 0 2px 12px;flex-shrink:0}
+#message{grid-column:1/-1}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
+<div id="fond"></div>
 <div class="haut">
   <div><div id="heure">--:--</div><div id="date"></div></div>
   <div class="carte"><div class="doux">Moustier, dehors</div><div id="temp">--°</div><div id="ciel" class="doux">Chargement…</div></div>
@@ -44,17 +55,24 @@ select{font-size:20px;padding:12px;border-radius:12px;background:#252b38;color:i
   <img id="pochette" alt="" hidden>
   <div>
     <div id="titre">Aucune musique</div><div id="artiste" class="doux">Lance un morceau dans Spotify</div>
-    <p><button id="prec" aria-label="Précédent">⏮︎</button><button id="lecture" aria-label="Lecture ou pause">⏯︎</button><button id="suiv" aria-label="Suivant">⏭︎</button></p>
+    <p class="controles"><button id="prec" aria-label="Précédent">⏮︎</button><button id="lecture" aria-label="Lecture ou pause">⏯︎</button><button id="suiv" aria-label="Suivant">⏭︎</button></p>
   </div>
 </div>
 <div id="extras" class="carte" hidden>
   <div class="rangee"><select id="appareils" aria-label="Enceinte"></select><button id="actualiser">Actualiser</button></div>
   <div class="rangee"><span>🔊</span><input id="volume" type="range" min="0" max="100" aria-label="Volume"><span id="noteVolume" class="doux"></span></div>
-  <div class="rangee"><button id="mesListes">Mes playlists</button><button id="mesTitres">Mes titres préférés</button></div>
+  <h2>Écoutées récemment</h2>
   <div id="liste"></div>
+</div>
+<div class="carte">
+  <h2>Agenda de l'école</h2>
+  <div id="cours"></div>
+  <div id="configAgenda"><p class="doux">Colle le lien de ton relais d'agenda :</p><p><input id="lienAgenda" autocomplete="off" autocapitalize="off"></p></div>
+  <p><button id="boutonAgenda">Enregistrer</button></p>
 </div>
 <div id="message" class="doux"></div>
 
+<script src="https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const redirect = location.origin + location.pathname;
@@ -70,7 +88,7 @@ function horloge() {
 
 function ciel(c) {
   if (c === 0) return '☀️ Dégagé';
-  if (c <= 3) return '�� Nuageux';
+  if (c <= 3) return '⛅ Nuageux';
   if (c <= 48) return '🌫️ Brouillard';
   if (c <= 67) return '🌧️ Pluie';
   if (c <= 77) return '❄️ Neige';
@@ -98,7 +116,7 @@ async function connexion() {
   const defi = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)));
   location.href = 'https://accounts.spotify.com/authorize?' + new URLSearchParams({
     client_id:id, response_type:'code', redirect_uri:redirect,
-    scope:'user-read-playback-state user-modify-playback-state playlist-read-private user-top-read',
+    scope:'user-read-playback-state user-modify-playback-state playlist-read-private user-read-recently-played',
     code_challenge_method:'S256', code_challenge:defi
   });
 }
@@ -115,13 +133,13 @@ async function jeton(params) {
   ecrire('access', j.access_token);
   ecrire('expire', Date.now() + (j.expires_in - 60) * 1000);
   if (j.refresh_token) ecrire('refresh', j.refresh_token);
-  if (params.grant_type === 'authorization_code') ecrire('droits', '2');
+  if (params.grant_type === 'authorization_code') ecrire('droits', '3');
 }
 
 async function api(chemin, methode = 'GET') {
   if (Date.now() > Number(lire('expire'))) await jeton({grant_type:'refresh_token', refresh_token:lire('refresh')});
   const corps = arguments[2];
-  const url = chemin.startsWith('/me/') ? chemin : '/me/player' + chemin;
+  const url = /^\/(me|playlists)\//.test(chemin) ? chemin : '/me/player' + chemin;
   return fetch('https://api.spotify.com/v1' + url, {method:methode, body:corps && JSON.stringify(corps),
     headers:{Authorization:'Bearer ' + lire('access'), ...(corps && {'Content-Type':'application/json'})}});
 }
@@ -144,7 +162,7 @@ async function morceau() {
     $('artiste').textContent = t.artists ? t.artists.map(a => a.name).join(', ') : t.show.name;
     const img = (t.album ? t.album.images : t.images)[0];
     $('pochette').hidden = !img;
-    if (img) $('pochette').src = img.url;
+    if (img) { $('pochette').src = img.url; $('fond').style.backgroundImage = 'url("' + img.url + '")'; }
     $('message').textContent = '';
   } catch (e) { $('message').textContent = 'Spotify : ' + e.message; }
 }
@@ -188,23 +206,91 @@ async function lancer(corps) {
   } catch (e) { $('message').textContent = 'Spotify : ' + e.message; }
 }
 
-async function montrer(chemin, versCorps) {
+async function recentes() {
+  if (!lire('refresh')) return;
   try {
-    const r = await api(chemin);
+    const r = await api('/recently-played?limit=50');
     if (!r.ok) throw new Error(r.status);
-    const boutons = (await r.json()).items.filter(Boolean).map(x => {
+    const uris = [...new Set((await r.json()).items
+      .filter(x => x.context && x.context.type === 'playlist').map(x => x.context.uri))].slice(0, 8);
+    const mes = await api('/me/playlists?limit=50');
+    const miennes = mes.ok ? (await mes.json()).items.filter(Boolean) : [];
+    const listes = await Promise.all(uris.map(async uri => {
+      const id = uri.split(':').pop();
+      let p = miennes.find(x => x.id === id);
+      if (!p) {
+        const d = await api('/playlists/' + id);
+        if (d.ok) p = await d.json();
+      }
+      return {uri, nom: p ? p.name : 'Playlist Spotify', image: p && p.images && p.images[0] && p.images[0].url};
+    }));
+    $('liste').replaceChildren(...listes.map(p => {
       const b = document.createElement('button');
-      b.textContent = x.name;
-      b.onclick = () => lancer(versCorps(x));
+      if (p.image) { const i = document.createElement('img'); i.src = p.image; i.alt = ''; b.append(i); }
+      b.append(p.nom);
+      b.onclick = () => lancer({context_uri:p.uri});
       return b;
-    });
-    $('liste').replaceChildren(...boutons);
-  } catch (e) { $('message').textContent = 'Liste indisponible : ' + e.message; }
+    }));
+    if (!listes.length) $('liste').textContent = 'Écoute une playlist, puis touche Actualiser.';
+  } catch (e) { $('message').textContent = 'Playlists : ' + e.message; }
+}
+
+function prochains(texte, maintenant) {
+  const cal = new ICAL.Component(ICAL.parse(texte));
+  cal.getAllSubcomponents('vtimezone').forEach(z => ICAL.TimezoneService.register(z));
+  const tous = cal.getAllSubcomponents('vevent').map(v => new ICAL.Event(v));
+  const fin = new Date(maintenant.getTime() + 14 * 86400000);
+  const sortie = [];
+  const ajouter = (ev, debut, terme) => {
+    const d = debut.toJSDate();
+    if (terme.toJSDate() > maintenant && d < fin && ev.component.getFirstPropertyValue('status') !== 'CANCELLED')
+      sortie.push({d, nom: ev.summary || 'Sans titre', lieu: ev.location || '', jour: debut.isDate});
+  };
+  tous.filter(e => !e.isRecurrenceException()).forEach(e => {
+    if (!e.isRecurring()) return ajouter(e, e.startDate, e.endDate);
+    tous.filter(x => x.isRecurrenceException() && x.uid === e.uid).forEach(x => e.relateException(x));
+    const it = e.iterator();
+    for (let n = 0, t; n < 3000 && (t = it.next()); n++) {
+      if (t.toJSDate() >= fin) break;
+      const o = e.getOccurrenceDetails(t);
+      ajouter(o.item, o.startDate, o.endDate);
+    }
+  });
+  return sortie.sort((a, b) => a.d - b.d).slice(0, 12);
+}
+
+async function agenda() {
+  const lien = lire('agenda');
+  $('configAgenda').hidden = !!lien;
+  $('boutonAgenda').textContent = lien ? 'Changer le lien' : 'Enregistrer';
+  if (!lien) return $('cours').replaceChildren();
+  try {
+    const r = await fetch(lien);
+    if (!r.ok) throw new Error(r.status);
+    const liste = prochains(await r.text(), new Date());
+    $('cours').replaceChildren(...liste.map(c => {
+      const bloc = document.createElement('div'), nom = document.createElement('div'), info = document.createElement('div');
+      bloc.className = 'cours'; info.className = 'doux';
+      nom.textContent = c.nom;
+      info.textContent = c.d.toLocaleDateString('fr-BE', {weekday:'short', day:'numeric', month:'short'})
+        + (c.jour ? '' : ' · ' + c.d.toLocaleTimeString('fr-BE', {hour:'2-digit', minute:'2-digit'}))
+        + (c.lieu ? ' · ' + c.lieu : '');
+      bloc.append(nom, info);
+      return bloc;
+    }));
+    if (!liste.length) $('cours').textContent = 'Rien de prévu ces 14 prochains jours.';
+  } catch (e) { $('cours').textContent = "Impossible de lire l'agenda. Vérifie le lien."; }
 }
 
 async function demarrer() {
-  if (lire('droits') !== '2') { effacer('refresh'); effacer('access'); }
-  $('actualiser').onclick = appareils;
+  if (lire('droits') !== '3') { effacer('refresh'); effacer('access'); }
+  $('actualiser').onclick = () => { appareils(); recentes(); };
+  $('boutonAgenda').onclick = () => {
+    if (lire('agenda')) effacer('agenda');
+    else if ($('lienAgenda').value.trim()) ecrire('agenda', $('lienAgenda').value.trim());
+    agenda();
+  };
+  agenda(); setInterval(agenda, 30 * 60 * 1000);
   $('appareils').onchange = async e => {
     if (!e.target.value) return;
     try {
@@ -214,8 +300,6 @@ async function demarrer() {
     } catch (err) { $('message').textContent = 'Spotify : ' + err.message; }
   };
   $('volume').onchange = e => commande('/volume?volume_percent=' + e.target.value, 'PUT');
-  $('mesListes').onclick = () => montrer('/me/playlists?limit=30', p => ({context_uri:p.uri}));
-  $('mesTitres').onclick = () => montrer('/me/top/tracks?limit=20', t => ({uris:[t.uri]}));
   horloge(); setInterval(horloge, 1000);
   meteo(); setInterval(meteo, 15 * 60 * 1000);
   $('cid').value = lire('cid') || '';
@@ -230,7 +314,7 @@ async function demarrer() {
     catch (e) { $('message').textContent = 'Connexion échouée : ' + e.message; }
     history.replaceState(null, '', redirect);
   }
-  afficher(); morceau(); appareils(); setInterval(morceau, 5000);
+  afficher(); morceau(); appareils(); recentes(); setInterval(morceau, 5000);
 }
 demarrer();
 </script>
