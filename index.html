@@ -30,11 +30,23 @@ select{max-width:100%;-webkit-appearance:none;appearance:none}
 input{width:100%;font:inherit;padding:13px;border-radius:14px;border:0;background:#0006;color:inherit}
 input[type=range]{padding:0;background:none;accent-color:#fff;flex:1;min-width:140px}
 .rangee{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px}
-#liste,#cours{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto}
+#liste{display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto}
 #liste button{display:flex;align-items:center;gap:14px;text-align:left;padding:8px}
 #liste img{width:52px;height:52px;border-radius:8px;object-fit:cover}
 .cours{border-left:4px solid #ff453a;padding:2px 0 2px 12px;flex-shrink:0}
 #message{grid-column:1/-1}
+#carteAgenda{grid-column:1/-1}
+#carteAgenda h2{flex:1;margin:0}
+#cours{overflow-x:auto}
+.semaine{display:grid;grid-template-columns:44px repeat(var(--jours),minmax(80px,1fr));min-width:480px}
+.tete{text-align:center;padding-bottom:8px;font-size:15px;color:#ffffffb3}
+.tete b{display:block;width:34px;height:34px;line-height:34px;margin:2px auto 0;border-radius:50%;font-size:19px;color:#fff}
+.tete.auj b{background:#ff453a}
+.colonne,.heures{position:relative}
+.colonne{border-left:1px solid #ffffff22;background:repeating-linear-gradient(#ffffff22 0 1px,transparent 1px 56px)}
+.heures span{position:absolute;right:6px;font-size:12px;color:#ffffff80}
+.evt{position:absolute;overflow:hidden;border-radius:6px;border-left:3px solid #0a84ff;background:#0a84ff59;padding:3px 4px;font-size:12px;line-height:1.25}
+.journee{position:static;margin:0 2px 4px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -64,8 +76,8 @@ input[type=range]{padding:0;background:none;accent-color:#fff;flex:1;min-width:1
   <h2>Écoutées récemment</h2>
   <div id="liste"></div>
 </div>
-<div class="carte">
-  <h2>Agenda de l'école</h2>
+<div class="carte" id="carteAgenda">
+  <div class="rangee"><h2 id="titreSemaine">Agenda de l'école</h2><button id="avant" aria-label="Semaine précédente">‹</button><button id="cetteSemaine">Aujourd'hui</button><button id="apres" aria-label="Semaine suivante">›</button></div>
   <div id="cours"></div>
   <div id="configAgenda"><p class="doux">Colle le lien de ton relais d'agenda :</p><p><input id="lienAgenda" autocomplete="off" autocapitalize="off"></p></div>
   <p><button id="boutonAgenda">Enregistrer</button></p>
@@ -235,50 +247,98 @@ async function recentes() {
   } catch (e) { $('message').textContent = 'Playlists : ' + e.message; }
 }
 
-function prochains(texte, maintenant) {
+function evenements(texte, depuis, fin) {
   const cal = new ICAL.Component(ICAL.parse(texte));
   cal.getAllSubcomponents('vtimezone').forEach(z => ICAL.TimezoneService.register(z));
   const tous = cal.getAllSubcomponents('vevent').map(v => new ICAL.Event(v));
-  const fin = new Date(maintenant.getTime() + 14 * 86400000);
   const sortie = [];
   const ajouter = (ev, debut, terme) => {
     const d = debut.toJSDate();
-    if (terme.toJSDate() > maintenant && d < fin && ev.component.getFirstPropertyValue('status') !== 'CANCELLED')
-      sortie.push({d, nom: ev.summary || 'Sans titre', lieu: ev.location || '', jour: debut.isDate});
+    if (terme.toJSDate() > depuis && d < fin && ev.component.getFirstPropertyValue('status') !== 'CANCELLED')
+      sortie.push({d, f: terme.toJSDate(), nom: ev.summary || 'Sans titre', lieu: ev.location || '', jour: debut.isDate});
   };
   tous.filter(e => !e.isRecurrenceException()).forEach(e => {
     if (!e.isRecurring()) return ajouter(e, e.startDate, e.endDate);
     tous.filter(x => x.isRecurrenceException() && x.uid === e.uid).forEach(x => e.relateException(x));
     const it = e.iterator();
-    for (let n = 0, t; n < 3000 && (t = it.next()); n++) {
+    for (let n = 0, t; n < 5000 && (t = it.next()); n++) {
       if (t.toJSDate() >= fin) break;
       const o = e.getOccurrenceDetails(t);
       ajouter(o.item, o.startDate, o.endDate);
     }
   });
-  return sortie.sort((a, b) => a.d - b.d).slice(0, 12);
+  return sortie.sort((a, b) => a.d - b.d);
+}
+
+let decalage = 0, texteAgenda = '';
+const plusJours = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const el = (classe, texte = '') => { const e = document.createElement('div'); e.className = classe; e.textContent = texte; return e; };
+const hm = d => d.toLocaleTimeString('fr-BE', {hour:'2-digit', minute:'2-digit'});
+
+function semaine() {
+  if (!texteAgenda) return;
+  const auj = new Date(), jour = (auj.getDay() + 6) % 7;
+  const lundi = plusJours(auj, -jour + 7 * (decalage + (jour > 4 ? 1 : 0)));
+  const tous = evenements(texteAgenda, lundi, plusJours(lundi, 7));
+  const dans = (c, i) => c.d < plusJours(lundi, i + 1) && (c.f > plusJours(lundi, i) || +c.d === +plusJours(lundi, i));
+  const nb = tous.some(c => dans(c, 5) || dans(c, 6)) ? 7 : 5;
+  const horaires = tous.filter(c => !c.jour);
+  const minutes = d => d.getHours() * 60 + d.getMinutes();
+  const h1 = Math.min(8, ...horaires.map(c => c.d.getHours()));
+  const h2 = Math.max(17, ...horaires.map(c => c.f.toDateString() === c.d.toDateString() ? Math.ceil(minutes(c.f) / 60) : 24));
+  const grille = el('semaine'), px = 56 / 60;
+  grille.style.setProperty('--jours', nb);
+  grille.append(el(''));
+  for (let i = 0; i < nb; i++) {
+    const d = plusJours(lundi, i);
+    const tete = el('tete' + (d.toDateString() === auj.toDateString() ? ' auj' : ''), d.toLocaleDateString('fr-BE', {weekday:'short'}));
+    const num = document.createElement('b'); num.textContent = d.getDate(); tete.append(num);
+    tous.filter(c => c.jour && dans(c, i)).forEach(c => tete.append(el('evt journee', c.nom)));
+    grille.append(tete);
+  }
+  const axe = el('heures');
+  for (let h = h1; h < h2; h++) { const t = document.createElement('span'); t.textContent = h + ' h'; t.style.top = (h - h1) * 56 + 'px'; axe.append(t); }
+  grille.append(axe);
+  for (let i = 0; i < nb; i++) {
+    const col = el('colonne'); col.style.height = (h2 - h1) * 56 + 'px';
+    const groupes = [];
+    horaires.filter(c => dans(c, i)).forEach(c => {
+      let g = groupes[groupes.length - 1];
+      if (!g || c.d >= g.fin) groupes.push(g = {fin: c.f, voies: [], liste: []});
+      let v = g.voies.findIndex(f => f <= c.d);
+      if (v < 0) v = g.voies.length;
+      g.voies[v] = c.f; g.liste.push([c, v]);
+      if (c.f > g.fin) g.fin = c.f;
+    });
+    groupes.forEach(g => g.liste.forEach(([c, v]) => {
+      const minuit = plusJours(lundi, i);
+      const debut = c.d < minuit ? 0 : minutes(c.d);
+      const fin = c.f >= plusJours(minuit, 1) ? 1440 : minutes(c.f);
+      const e = el('evt', c.nom + ' · ' + hm(c.d) + (c.lieu ? ' · ' + c.lieu : ''));
+      e.style.top = Math.max(0, debut - h1 * 60) * px + 'px';
+      e.style.height = Math.max(18, (fin - Math.max(debut, h1 * 60)) * px - 2) + 'px';
+      e.style.left = v * 100 / g.voies.length + '%';
+      e.style.width = 100 / g.voies.length + '%';
+      e.title = e.textContent;
+      e.onclick = () => alert(c.nom + '\n' + hm(c.d) + ' - ' + hm(c.f) + (c.lieu ? '\n' + c.lieu : ''));
+      col.append(e);
+    }));
+    grille.append(col);
+  }
+  $('titreSemaine').textContent = 'Semaine du ' + lundi.toLocaleDateString('fr-BE', {day:'numeric', month:'long'});
+  $('cours').replaceChildren(grille);
 }
 
 async function agenda() {
   const lien = lire('agenda');
   $('configAgenda').hidden = !!lien;
   $('boutonAgenda').textContent = lien ? 'Changer le lien' : 'Enregistrer';
-  if (!lien) return $('cours').replaceChildren();
+  if (!lien) { texteAgenda = ''; return $('cours').replaceChildren(); }
   try {
     const r = await fetch(lien);
     if (!r.ok) throw new Error(r.status);
-    const liste = prochains(await r.text(), new Date());
-    $('cours').replaceChildren(...liste.map(c => {
-      const bloc = document.createElement('div'), nom = document.createElement('div'), info = document.createElement('div');
-      bloc.className = 'cours'; info.className = 'doux';
-      nom.textContent = c.nom;
-      info.textContent = c.d.toLocaleDateString('fr-BE', {weekday:'short', day:'numeric', month:'short'})
-        + (c.jour ? '' : ' · ' + c.d.toLocaleTimeString('fr-BE', {hour:'2-digit', minute:'2-digit'}))
-        + (c.lieu ? ' · ' + c.lieu : '');
-      bloc.append(nom, info);
-      return bloc;
-    }));
-    if (!liste.length) $('cours').textContent = 'Rien de prévu ces 14 prochains jours.';
+    texteAgenda = await r.text();
+    semaine();
   } catch (e) { $('cours').textContent = "Impossible de lire l'agenda. Vérifie le lien."; }
 }
 
@@ -291,6 +351,9 @@ async function demarrer() {
     agenda();
   };
   agenda(); setInterval(agenda, 30 * 60 * 1000);
+  $('avant').onclick = () => { decalage--; semaine(); };
+  $('apres').onclick = () => { decalage++; semaine(); };
+  $('cetteSemaine').onclick = () => { decalage = 0; semaine(); };
   $('appareils').onchange = async e => {
     if (!e.target.value) return;
     try {
