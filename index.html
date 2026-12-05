@@ -251,7 +251,7 @@ function evenements(texte, depuis, fin) {
   const cal = new ICAL.Component(ICAL.parse(texte));
   cal.getAllSubcomponents('vtimezone').forEach(z => ICAL.TimezoneService.register(z));
   const tous = cal.getAllSubcomponents('vevent').map(v => new ICAL.Event(v));
-  const sortie = [];
+    const sortie = [];
   const ajouter = (ev, debut, terme) => {
     const d = debut.toJSDate();
     if (terme.toJSDate() > depuis && d < fin && ev.component.getFirstPropertyValue('status') !== 'CANCELLED')
@@ -278,6 +278,7 @@ const hm = d => d.toLocaleTimeString('fr-BE', {hour:'2-digit', minute:'2-digit'}
 function semaine() {
   if (!texteAgenda) return;
   const auj = new Date(), jour = (auj.getDay() + 6) % 7;
+  // le week-end, on montre directement la semaine qui arrive
   const lundi = plusJours(auj, -jour + 7 * (decalage + (jour > 4 ? 1 : 0)));
   const tous = evenements(texteAgenda, lundi, plusJours(lundi, 7));
   const dans = (c, i) => c.d < plusJours(lundi, i + 1) && (c.f > plusJours(lundi, i) || +c.d === +plusJours(lundi, i));
@@ -301,6 +302,7 @@ function semaine() {
   grille.append(axe);
   for (let i = 0; i < nb; i++) {
     const col = el('colonne'); col.style.height = (h2 - h1) * 56 + 'px';
+    // les cours qui se chevauchent sont placés côte à côte
     const groupes = [];
     horaires.filter(c => dans(c, i)).forEach(c => {
       let g = groupes[groupes.length - 1];
