@@ -47,6 +47,20 @@ input[type=range]{padding:0;background:none;accent-color:#fff;flex:1;min-width:1
 .heures span{position:absolute;right:6px;font-size:12px;color:#ffffff80}
 .evt{position:absolute;overflow:hidden;border-radius:6px;border-left:3px solid #0a84ff;background:#0a84ff59;padding:3px 4px;font-size:12px;line-height:1.25}
 .journee{position:static;margin:0 2px 4px}
+.cotes{display:flex;flex-wrap:wrap;gap:16px;align-items:stretch}
+#carteReveil{min-width:170px;cursor:pointer}
+#carteReveil.on{background:#ffffff2e}
+#hReveil{font-size:48px;font-weight:300;font-variant-numeric:tabular-nums}
+#sonReveil{font-size:14px;color:#ffd60a;margin-top:6px}
+.voile{position:fixed;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;padding:20px;background:#000c;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.panneau{background:#2c2c2e;border-radius:28px;padding:26px;width:min(420px,100%);display:grid;gap:14px}
+.panneau input[type=time]{font-size:44px;text-align:center}
+#sonne{background:#ff453aee;animation:clignote 1s infinite alternate}
+#sonne .panneau{background:none;text-align:center;width:min(720px,100%)}
+#sonne #heureSonne{font-size:clamp(80px,22vw,200px);font-weight:600;font-variant-numeric:tabular-nums;line-height:1}
+@keyframes clignote{from{background:#ff453a}to{background:#b3261e}}
+.interrupteur{display:flex;justify-content:space-between;align-items:center;font-size:20px}
+.interrupteur input{width:56px;height:32px;accent-color:#30d158}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -54,7 +68,28 @@ input[type=range]{padding:0;background:none;accent-color:#fff;flex:1;min-width:1
 <div id="fond"></div>
 <div class="haut">
   <div><div id="heure">--:--</div><div id="date"></div></div>
+  <div class="cotes">
+  <div class="carte" id="carteReveil" role="button" tabindex="0" aria-label="Réveil"><div class="doux">⏰ Réveil</div><div id="hReveil">--:--</div><div id="infoReveil" class="doux"></div><div id="sonReveil" hidden>🔇 Touche l'écran pour activer le son</div></div>
   <div class="carte"><div class="doux">Moustier, dehors</div><div id="temp">--°</div><div id="ciel" class="doux">Chargement…</div></div>
+  </div>
+</div>
+
+<div id="reglageReveil" class="voile" hidden>
+  <div class="panneau">
+    <h2>⏰ Réveil</h2>
+    <input id="champHeure" type="time" aria-label="Heure du réveil">
+    <label class="interrupteur">Activé <input id="champActif" type="checkbox"></label>
+    <select id="champRepet" aria-label="Répétition"><option value="une">Une seule fois</option><option value="jours">Tous les jours</option><option value="semaine">Du lundi au vendredi</option></select>
+    <button id="testSon">🔊 Tester le son</button>
+    <button id="fermerReveil" style="background:#0a84ff">OK</button>
+  </div>
+</div>
+<div id="sonne" class="voile" hidden>
+  <div class="panneau">
+    <div id="heureSonne">--:--</div>
+    <button id="repeter" style="font-size:26px">Répéter dans 9 min</button>
+    <button id="arreter" style="font-size:26px;background:#fff;color:#000">Arrêter</button>
+  </div>
 </div>
 
 <div id="config" class="carte">
@@ -344,7 +379,127 @@ async function agenda() {
   } catch (e) { $('cours').textContent = "Impossible de lire l'agenda. Vérifie le lien."; }
 }
 
+// ---------- Réveil ----------
+let reveil = {hm:'07:00', repet:'une', actif:false, prochain:null, snooze:null};
+try { Object.assign(reveil, JSON.parse(lire('reveil') || '{}')); } catch (e) {}
+let ctx = null, boucle = null, debutSon = 0, sonne = false;
+const sauverReveil = () => ecrire('reveil', JSON.stringify(reveil));
+
+function prochaine(hm, repet, apres = new Date()) {
+  const [h, m] = hm.split(':').map(Number);
+  for (let i = 0; i < 9; i++) {
+    const d = new Date(apres.getFullYear(), apres.getMonth(), apres.getDate() + i, h, m, 0);
+    const j = d.getDay();
+    if (d > apres && (repet !== 'semaine' || (j >= 1 && j <= 5))) return d.getTime();
+  }
+}
+
+function majReveil() {
+  $('hReveil').textContent = reveil.hm;
+  $('carteReveil').classList.toggle('on', reveil.actif);
+  const quand = reveil.snooze || reveil.prochain;
+  let info = 'Désactivé';
+  if (reveil.actif && quand) {
+    const d = new Date(quand), auj = new Date();
+    const jour = d.toDateString() === auj.toDateString() ? "Aujourd'hui"
+      : d.toDateString() === plusJours(auj, 1).toDateString() ? 'Demain'
+      : d.toLocaleDateString('fr-BE', {weekday:'long'});
+    info = reveil.snooze ? 'Répété à ' + hm(d) : jour;
+  }
+  $('infoReveil').textContent = info;
+  $('sonReveil').hidden = !(reveil.actif && (!ctx || ctx.state !== 'running'));
+}
+
+function changerReveil(maj) {
+  Object.assign(reveil, maj, {snooze:null});
+  reveil.prochain = reveil.actif ? prochaine(reveil.hm, reveil.repet) : null;
+  sauverReveil(); majReveil();
+}
+
+function activerSon() {
+  try {
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state !== 'running') ctx.resume().then(majReveil);
+    if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(() => {});
+  } catch (e) {}
+  majReveil();
+}
+['click', 'touchend'].forEach(ev => document.addEventListener(ev, activerSon));
+
+function bip(freq, t0, dur, vol) {
+  const o = ctx.createOscillator(), g = ctx.createGain();
+  o.type = 'triangle'; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol, t0 + 0.02); g.gain.linearRampToValueAtTime(0, t0 + dur);
+  o.connect(g); g.connect(ctx.destination); o.start(t0); o.stop(t0 + dur + 0.05);
+}
+
+function jouerAlarme() {
+  if (!ctx) return;
+  ctx.resume();
+  const vol = Math.min(1, 0.2 + (Date.now() - debutSon) / 60000 * 0.8), t = ctx.currentTime;
+  [0, 0.22, 0.44].forEach(k => bip(988, t + k, 0.14, vol));
+}
+
+function lancerAlarme() {
+  sonne = true; debutSon = Date.now();
+  $('heureSonne').textContent = hm(new Date());
+  $('sonne').hidden = false;
+  jouerAlarme(); boucle = setInterval(() => {
+    if (Date.now() - debutSon > 10 * 60000) return arreter();
+    jouerAlarme();
+  }, 1400);
+}
+
+function couper() { clearInterval(boucle); sonne = false; $('sonne').hidden = true; }
+
+function arreter() {
+  couper(); reveil.snooze = null;
+  if (reveil.repet === 'une') { reveil.actif = false; reveil.prochain = null; }
+  else reveil.prochain = prochaine(reveil.hm, reveil.repet);
+  sauverReveil(); majReveil();
+}
+
+function repeter() { couper(); reveil.snooze = Date.now() + 9 * 60000; sauverReveil(); majReveil(); }
+
+function surveillerReveil() {
+  const t = reveil.snooze || reveil.prochain;
+  if (!reveil.actif || !t || sonne || Date.now() < t) return;
+  if (Date.now() - t > 15 * 60000) {
+    // le réveil aurait dû sonner il y a longtemps (iPad en veille) : on ne sonne pas en retard
+    $('message').textContent = 'Réveil de ' + reveil.hm + ' manqué (la page était en veille).';
+    reveil.snooze = null;
+    if (reveil.repet === 'une') { reveil.actif = false; reveil.prochain = null; }
+    else reveil.prochain = prochaine(reveil.hm, reveil.repet);
+    sauverReveil(); return majReveil();
+  }
+  lancerAlarme();
+}
+
+function initReveil() {
+  const ouvrir = () => {
+    $('champHeure').value = reveil.hm; $('champActif').checked = reveil.actif; $('champRepet').value = reveil.repet;
+    $('reglageReveil').hidden = false;
+  };
+  $('carteReveil').onclick = ouvrir;
+  $('carteReveil').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') ouvrir(); };
+  $('fermerReveil').onclick = () => { $('reglageReveil').hidden = true; };
+  $('champHeure').onchange = e => { if (e.target.value) changerReveil({hm:e.target.value, actif:true}), $('champActif').checked = true; };
+  $('champActif').onchange = e => changerReveil({actif:e.target.checked});
+  $('champRepet').onchange = e => changerReveil({repet:e.target.value});
+  $('testSon').onclick = () => { activerSon(); if (ctx) bip(988, ctx.currentTime, 0.3, 0.6); };
+  $('arreter').onclick = arreter;
+  $('repeter').onclick = repeter;
+  // lien d'un raccourci Siri : ?alarme=07:00 (ou ?alarme=off)
+  const p = new URLSearchParams(location.search).get('alarme');
+  if (p === 'off') changerReveil({actif:false});
+  else if (/^\d{1,2}:\d{2}$/.test(p || '')) changerReveil({hm:p.padStart(5, '0'), repet:'une', actif:true});
+  if (p) history.replaceState(null, '', location.pathname);
+  else if (reveil.actif && !reveil.snooze) reveil.prochain = reveil.prochain || prochaine(reveil.hm, reveil.repet);
+  majReveil(); setInterval(surveillerReveil, 1000); setInterval(majReveil, 30000);
+}
+
 async function demarrer() {
+  initReveil();
   if (lire('droits') !== '3') { effacer('refresh'); effacer('access'); }
   $('actualiser').onclick = () => { appareils(); recentes(); };
   $('boutonAgenda').onclick = () => {
